@@ -176,6 +176,7 @@ const fetchDeveloperDataRaw = async (
   });
   let organizations = await fetchOrganizations(username, options);
   let externalContributions: NormalizedContribution[] = [];
+  let externalContributionsRateLimited = false;
   try {
     externalContributions = await fetchExternalContributions(
       username,
@@ -183,6 +184,13 @@ const fetchDeveloperDataRaw = async (
       options,
     );
   } catch (e) {
+    const errObj = e as { name?: string; message?: string };
+    if (
+      errObj?.name === "GitHubRateLimitError" ||
+      errObj?.message?.includes("Rate Limit Exceeded")
+    ) {
+      externalContributionsRateLimited = true;
+    }
     console.error("Failed to fetch external contributions in server-cache", e);
   }
 
@@ -269,7 +277,7 @@ const fetchDeveloperDataRaw = async (
   }
 
   const suggestions = suggestLinkedIdentities(developer, personalRepos);
-  return formatUserResponse(
+  const response = formatUserResponse(
     developer,
     personalRepos,
     organizations,
@@ -278,6 +286,10 @@ const fetchDeveloperDataRaw = async (
     readme,
     config,
   );
+  return {
+    ...response,
+    externalContributionsRateLimited,
+  };
 };
 
 export const getCachedDeveloperData = async (
@@ -293,7 +305,8 @@ export const getCachedDeveloperData = async (
       const data = await fetchDeveloperDataRaw(username, limit, options);
       return {
         data,
-        fetchedAt: Date.now(),
+        // Mark as immediately stale if search rate limit prevented fetching external contributions
+        fetchedAt: data.externalContributionsRateLimited ? 0 : Date.now(),
         version: BACKEND_CACHE_VERSION,
       };
     },

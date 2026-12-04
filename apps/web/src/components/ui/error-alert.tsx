@@ -10,6 +10,8 @@ interface ErrorAlertProps {
   message: string;
   onRetry: () => void;
   onDismiss?: () => void;
+  isAppInstalled?: boolean;
+  uninstalledOrgs?: string[];
 }
 
 export const ErrorAlert: React.FC<ErrorAlertProps> = ({
@@ -17,12 +19,20 @@ export const ErrorAlert: React.FC<ErrorAlertProps> = ({
   message,
   onRetry,
   onDismiss,
+  isAppInstalled,
+  uninstalledOrgs,
 }) => {
   const { isRateLimit } = parseRateLimitError(error);
 
   if (isRateLimit) {
     return (
-      <RateLimitWarning error={error} onRetry={onRetry} onDismiss={onDismiss} />
+      <RateLimitWarning
+        error={error}
+        onRetry={onRetry}
+        onDismiss={onDismiss}
+        isAppInstalled={isAppInstalled}
+        uninstalledOrgs={uninstalledOrgs}
+      />
     );
   }
   return (

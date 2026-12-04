@@ -166,6 +166,7 @@ function OrgDashboardContent() {
               message={errorCombined.message}
               onRetry={handleRefresh}
               onDismiss={() => setDismissedError(true)}
+              isAppInstalled={userQuery.data?.isAppInstalled}
             />
           </div>
         )}

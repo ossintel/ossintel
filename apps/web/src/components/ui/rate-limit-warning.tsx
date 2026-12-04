@@ -10,12 +10,16 @@ interface RateLimitWarningProps {
   error: unknown;
   onRetry: () => void;
   onDismiss?: () => void;
+  isAppInstalled?: boolean;
+  uninstalledOrgs?: string[];
 }
 
 export const RateLimitWarning: React.FC<RateLimitWarningProps> = ({
   error,
   onRetry,
   onDismiss,
+  isAppInstalled = false,
+  uninstalledOrgs = [],
 }) => {
   const [cooldown, setCooldown] = useState("");
 
@@ -58,7 +62,7 @@ export const RateLimitWarning: React.FC<RateLimitWarningProps> = ({
             GitHub API Rate Limit Exceeded
           </h4>
           <p className="text-xs text-slate-300 leading-relaxed">
-            Your search rate limit was reached. It will automatically reset in{" "}
+            GitHub API rate limit was reached. It will automatically reset in{" "}
             <strong className="text-indigo-400">
               {cooldown || "a moment"}
             </strong>
@@ -69,25 +73,61 @@ export const RateLimitWarning: React.FC<RateLimitWarningProps> = ({
 
       {/* OAuth Sign In Action & App Installation */}
       <div className="border-t border-slate-800/80 pt-4 mt-1 space-y-4">
-        <div className="space-y-2">
-          <p className="text-xs text-slate-400">
-            GitHub rate limit reached. Install the OSSIntel GitHub App for
-            uninterrupted analysis.
-          </p>
-          <a
-            href="https://github.com/apps/ossintel/installations/new"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-center justify-center gap-2.5 w-full p-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-black transition-all shadow-md text-center cursor-pointer"
-          >
-            <GithubIcon className="h-4 w-4 shrink-0" /> Install OSSIntel GitHub
-            App
-          </a>
-        </div>
+        {!isAppInstalled ? (
+          <>
+            <div className="space-y-2">
+              <p className="text-xs text-slate-400">
+                GitHub rate limit reached. Install the OSSIntel GitHub App for
+                uninterrupted analysis.
+              </p>
+              <a
+                href="https://github.com/apps/ossintel/installations/new"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center justify-center gap-2.5 w-full p-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-black transition-all shadow-md text-center cursor-pointer"
+              >
+                <GithubIcon className="h-4 w-4 shrink-0" /> Install OSSIntel
+                GitHub App
+              </a>
+            </div>
 
-        <div className="flex items-center gap-2 text-[10px] text-slate-500 font-semibold before:h-px before:bg-slate-800/60 before:flex-1 after:h-px after:bg-slate-800/60 after:flex-1">
-          OR
-        </div>
+            <div className="flex items-center gap-2 text-[10px] text-slate-500 font-semibold before:h-px before:bg-slate-800/60 before:flex-1 after:h-px after:bg-slate-800/60 after:flex-1">
+              OR
+            </div>
+          </>
+        ) : uninstalledOrgs.length > 0 ? (
+          <>
+            <div className="space-y-2">
+              <p className="text-xs text-slate-400">
+                The OSSIntel GitHub App is installed on your personal account,
+                but these organizations are still using unauthenticated limits:{" "}
+                <strong className="text-slate-200">
+                  {uninstalledOrgs.join(", ")}
+                </strong>
+                .
+              </p>
+              <a
+                href="https://github.com/apps/ossintel/installations/new"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center justify-center gap-2.5 w-full p-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-black transition-all shadow-md text-center cursor-pointer"
+              >
+                <GithubIcon className="h-4 w-4 shrink-0" /> Grant Organization
+                Access
+              </a>
+            </div>
+
+            <div className="flex items-center gap-2 text-[10px] text-slate-500 font-semibold before:h-px before:bg-slate-800/60 before:flex-1 after:h-px after:bg-slate-800/60 after:flex-1">
+              OR
+            </div>
+          </>
+        ) : (
+          <p className="text-xs text-slate-400">
+            Your GitHub App installation is active, but GitHub&apos;s per-minute
+            Search or API quota was temporarily exhausted. Connect your personal
+            account for an independent rate limit pool or wait for the reset.
+          </p>
+        )}
 
         <div className="space-y-2">
           <p className="text-[11px] text-slate-500 font-semibold">

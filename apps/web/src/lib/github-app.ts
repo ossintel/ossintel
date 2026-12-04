@@ -24,35 +24,30 @@ const fetchInstallationsRaw = async (): Promise<InstallationItem[]> => {
     return [];
   }
 
-  try {
-    console.log(
-      `[GitHub App] Authenticating App ID: ${appId} to retrieve installations...`,
-    );
-    const app = new App({
-      appId,
-      privateKey,
-    });
-    const installations = await app.octokit.paginate("GET /app/installations", {
-      per_page: GITHUB_APP_PAGE_SIZE,
-    });
+  console.log(
+    `[GitHub App] Authenticating App ID: ${appId} to retrieve installations...`,
+  );
+  const app = new App({
+    appId,
+    privateKey,
+  });
+  const installations = await app.octokit.paginate("GET /app/installations", {
+    per_page: GITHUB_APP_PAGE_SIZE,
+  });
 
-    const list: InstallationItem[] = [];
-    for (const inst of installations) {
-      if (inst.account?.login) {
-        list.push({
-          login: inst.account.login.toLowerCase(),
-          id: inst.id,
-        });
-      }
+  const list: InstallationItem[] = [];
+  for (const inst of installations) {
+    if (inst.account?.login) {
+      list.push({
+        login: inst.account.login.toLowerCase(),
+        id: inst.id,
+      });
     }
-    console.log(
-      `[GitHub App] Successfully fetched ${list.length} installations.`,
-    );
-    return list;
-  } catch (error) {
-    console.error("[GitHub App] Failed to fetch installations list", error);
-    return [];
   }
+  console.log(
+    `[GitHub App] Successfully fetched ${list.length} installations.`,
+  );
+  return list;
 };
 
 // 2. Wrap installations retrieval in Next.js unstable_cache
@@ -72,12 +67,17 @@ const getCachedInstallationsList = unstable_cache(
 
 // 3. Public API
 export const getInstallationMap = async (): Promise<Map<string, number>> => {
-  const list = await getCachedInstallationsList();
-  const map = new Map<string, number>();
-  for (const item of list) {
-    map.set(item.login, item.id);
+  try {
+    const list = await getCachedInstallationsList();
+    const map = new Map<string, number>();
+    for (const item of list) {
+      map.set(item.login, item.id);
+    }
+    return map;
+  } catch (error) {
+    console.error("[GitHub App] Failed to fetch installations list", error);
+    return new Map();
   }
-  return map;
 };
 
 export const getInstallationId = async (
