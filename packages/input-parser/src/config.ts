@@ -46,6 +46,10 @@ export interface RawOssintelConfig {
     summary?: string;
     highlights?: string[];
   };
+  identities?: {
+    npm?: string;
+    stackoverflow?: string;
+  };
 }
 
 export interface NormalizedOssintelConfig {
@@ -74,6 +78,10 @@ export interface NormalizedOssintelConfig {
   narrative?: {
     summary?: string;
     highlights?: string[];
+  };
+  identities?: {
+    npm?: string;
+    stackoverflow?: string;
   };
 }
 
@@ -168,6 +176,12 @@ export const normalizeOssintelConfig = (
       monorepo: c.telemetry?.monorepo,
     },
     narrative: c.narrative,
+    identities: c.identities
+      ? {
+          npm: c.identities.npm?.trim() || undefined,
+          stackoverflow: c.identities.stackoverflow?.trim() || undefined,
+        }
+      : undefined,
   };
 };
 
