@@ -5,6 +5,15 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+export const computeImpactStats = (
+  repositories: Array<{ stargazersCount?: number; forksCount?: number }>,
+  externalContributions: Array<{ mergedAt?: string | null }> = [],
+) => ({
+  stars: repositories.reduce((acc, r) => acc + (r.stargazersCount || 0), 0),
+  forks: repositories.reduce((acc, r) => acc + (r.forksCount || 0), 0),
+  prsMerged: externalContributions.filter((c) => c.mergedAt !== null).length,
+});
+
 export const formatLastUpdated = (date: string | Date) => {
   const d = new Date(date);
   const now = new Date();

@@ -4,12 +4,11 @@ import { fetchStackOverflowUser } from "@ossintel/stackoverflow";
 import { NextResponse } from "next/server";
 import {
   BADGE_CACHE_HEADERS,
-  BADGE_CORS_HEADERS,
   BADGE_ERROR_RESPONSE,
-  generateOSSIQBadgeSvg,
+  createBadgeOptionsResponse,
   getUserBadge,
   parseBadgeQueryParams,
-  syncFilesToGithubAppRepo,
+  syncOverallBadgeFromData,
   syncUserBadgeBackground,
   type UserMetric,
 } from "@/lib/badges";
@@ -29,12 +28,7 @@ import {
 
 export const dynamic = "force-dynamic";
 
-export const OPTIONS = async () => {
-  return new NextResponse(null, {
-    status: 204,
-    headers: BADGE_CORS_HEADERS,
-  });
-};
+export const OPTIONS = async () => createBadgeOptionsResponse();
 
 export const GET = async (
   request: Request,
@@ -60,39 +54,10 @@ export const GET = async (
 
     if (metric === "overall") {
       try {
-        const cleanLower = cleanUser.toLowerCase();
-        const parsedScore = Number.parseInt(
-          badgeData.message.split("/")[0] || "",
-          10,
+        await syncOverallBadgeFromData(
+          `user/${cleanUser.toLowerCase()}`,
+          badgeData,
         );
-        const files = [
-          {
-            filePath: `user/${cleanLower}.json`,
-            content: `${JSON.stringify(badgeData, null, 2)}\n`,
-          },
-          ...(!Number.isNaN(parsedScore)
-            ? [
-                {
-                  filePath: `user/${cleanLower}.svg`,
-                  content: generateOSSIQBadgeSvg({
-                    score: parsedScore,
-                    theme: "dark",
-                  }),
-                },
-                {
-                  filePath: `user/${cleanLower}-light.svg`,
-                  content: generateOSSIQBadgeSvg({
-                    score: parsedScore,
-                    theme: "light",
-                  }),
-                },
-              ]
-            : []),
-        ];
-        await syncFilesToGithubAppRepo({
-          files,
-          commitMessage: `chore(badges): update user/${cleanLower} [skip ci]`,
-        });
       } catch (err) {
         console.error("[Badges] User route badge sync error:", err);
       }

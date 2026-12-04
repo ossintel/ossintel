@@ -48,6 +48,7 @@ import { useNpmUser } from "@/hooks/use-npm-user";
 import { useStackOverflowUser } from "@/hooks/use-stackoverflow-user";
 import { useSyncUserBadge } from "@/hooks/use-sync-user-badge";
 import { clearCache, getCacheSettings, saveCacheSettings } from "@/lib/cache";
+import { computeImpactStats } from "@/lib/utils";
 
 const STEPS = [
   "Establishing connection to GitHub APIs...",
@@ -378,20 +379,10 @@ function UserDashboardContent() {
 
   const impactStats = useMemo(() => {
     if (!userQuery.data) return null;
-    const repos = userQuery.data.repositories || [];
-    const totalStars = repos.reduce(
-      (acc, r) => acc + (r.stargazersCount || 0),
-      0,
+    return computeImpactStats(
+      userQuery.data.repositories || [],
+      userQuery.data.externalContributions || [],
     );
-    const totalForks = repos.reduce((acc, r) => acc + (r.forksCount || 0), 0);
-    const prsMerged = (userQuery.data.externalContributions || []).filter(
-      (c) => c.mergedAt !== null,
-    ).length;
-    return {
-      stars: totalStars,
-      forks: totalForks,
-      prsMerged,
-    };
   }, [userQuery.data]);
 
   // Perform dynamic score calculations

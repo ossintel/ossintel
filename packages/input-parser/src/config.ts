@@ -18,6 +18,21 @@ export interface OrgOverride {
   reason?: string;
 }
 
+export interface OssintelMonorepoConfig {
+  workspaces?: string[];
+  mainPackages?: string[];
+}
+
+export interface OssintelNarrativeConfig {
+  summary?: string;
+  highlights?: string[];
+}
+
+export interface OssintelIdentitiesConfig {
+  npm?: string;
+  stackoverflow?: string;
+}
+
 export interface RawOssintelConfig {
   $schema?: string;
   version?: "1" | "1.0" | string;
@@ -37,19 +52,10 @@ export interface RawOssintelConfig {
       primaryOverride?: string;
     };
     ignorePaths?: Array<string | { pattern: string; reason?: string }>;
-    monorepo?: {
-      workspaces?: string[];
-      mainPackages?: string[];
-    };
+    monorepo?: OssintelMonorepoConfig;
   };
-  narrative?: {
-    summary?: string;
-    highlights?: string[];
-  };
-  identities?: {
-    npm?: string;
-    stackoverflow?: string;
-  };
+  narrative?: OssintelNarrativeConfig;
+  identities?: OssintelIdentitiesConfig;
 }
 
 export interface NormalizedOssintelConfig {
@@ -70,19 +76,10 @@ export interface NormalizedOssintelConfig {
       primaryOverride?: string;
     };
     ignorePaths: PathOverride[];
-    monorepo?: {
-      workspaces?: string[];
-      mainPackages?: string[];
-    };
+    monorepo?: OssintelMonorepoConfig;
   };
-  narrative?: {
-    summary?: string;
-    highlights?: string[];
-  };
-  identities?: {
-    npm?: string;
-    stackoverflow?: string;
-  };
+  narrative?: OssintelNarrativeConfig;
+  identities?: OssintelIdentitiesConfig;
 }
 
 const normalizeOrg = (

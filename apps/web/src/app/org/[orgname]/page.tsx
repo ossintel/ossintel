@@ -20,6 +20,7 @@ import { LoadingOverlay } from "@/components/ui/loading-overlay";
 import { useAppStatus } from "@/hooks/use-app-status";
 import { useDeveloperScores } from "@/hooks/use-developer-scores";
 import { useGithubUser } from "@/hooks/use-github-user";
+import { computeImpactStats } from "@/lib/utils";
 
 const STEPS = [
   "Establishing connection to GitHub APIs...",
@@ -81,17 +82,7 @@ function OrgDashboardContent() {
 
   const impactStats = useMemo(() => {
     if (!userQuery.data) return null;
-    const repos = userQuery.data.repositories || [];
-    const totalStars = repos.reduce(
-      (acc, r) => acc + (r.stargazersCount || 0),
-      0,
-    );
-    const totalForks = repos.reduce((acc, r) => acc + (r.forksCount || 0), 0);
-    return {
-      stars: totalStars,
-      forks: totalForks,
-      prsMerged: 0,
-    };
+    return computeImpactStats(userQuery.data.repositories || []);
   }, [userQuery.data]);
 
   // Perform dynamic score calculations

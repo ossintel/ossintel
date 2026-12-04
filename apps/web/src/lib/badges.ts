@@ -598,6 +598,55 @@ export const syncFilesToGithubAppRepo = async ({
   }
 };
 
+export const createBadgeOptionsResponse = () =>
+  new Response(null, {
+    status: 204,
+    headers: BADGE_CORS_HEADERS,
+  });
+
+/**
+ * Syncs an already-formatted overall badge JSON + dark/light SVGs in one atomic commit.
+ */
+export const syncOverallBadgeFromData = async (
+  targetPath: string,
+  badgeData: ShieldsBadgeData,
+): Promise<boolean> => {
+  const cleanTarget = targetPath.replace(/^\/+/, "").toLowerCase();
+  const parsedScore = Number.parseInt(
+    badgeData.message.split("/")[0] || "",
+    10,
+  );
+  const files = [
+    {
+      filePath: `${cleanTarget}.json`,
+      content: `${JSON.stringify(badgeData, null, 2)}\n`,
+    },
+    ...(!Number.isNaN(parsedScore)
+      ? [
+          {
+            filePath: `${cleanTarget}.svg`,
+            content: generateOSSIQBadgeSvg({
+              score: parsedScore,
+              theme: "dark",
+            }),
+          },
+          {
+            filePath: `${cleanTarget}-light.svg`,
+            content: generateOSSIQBadgeSvg({
+              score: parsedScore,
+              theme: "light",
+            }),
+          },
+        ]
+      : []),
+  ];
+
+  return await syncFilesToGithubAppRepo({
+    files,
+    commitMessage: `chore(badges): update ${cleanTarget} [skip ci]`,
+  });
+};
+
 /**
  * Sync repo overall badge (JSON, dark SVG, light SVG) to ossintel/badges repo in one atomic commit
  */
