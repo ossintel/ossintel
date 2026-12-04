@@ -222,6 +222,21 @@
           "items": { "type": "string" }
         }
       }
+    },
+    "identities": {
+      "type": "object",
+      "description": "Declared linked developer identities across external platforms.",
+      "additionalProperties": false,
+      "properties": {
+        "npm": {
+          "type": "string",
+          "description": "npm registry username (e.g. 'mayank1513')."
+        },
+        "stackoverflow": {
+          "type": "string",
+          "description": "Stack Overflow user ID (e.g. '9640177')."
+        }
+      }
     }
   },
   "additionalProperties": false
