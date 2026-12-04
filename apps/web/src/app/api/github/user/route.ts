@@ -1,12 +1,8 @@
 import { fetchPinnedRepositories } from "@ossintel/github-normalizer";
-import { fetchNpmUser } from "@ossintel/npm";
-import { calculateIdentityScore } from "@ossintel/scoring";
-import { fetchStackOverflowUser } from "@ossintel/stackoverflow";
 import { NextResponse } from "next/server";
 import { handleGithubRouteError } from "@/lib/api-helpers";
-import { syncUserBadgeBackground } from "@/lib/badges";
 import { resolveInstallationAndUserToken } from "@/lib/cookie-token";
-import { getInstallationMap, getInstallationToken } from "@/lib/github-app";
+import { getInstallationMap } from "@/lib/github-app";
 import { fetchUserIdentityMeta } from "@/lib/identity-verification";
 import {
   getCachedDeveloperData,
@@ -80,66 +76,10 @@ export const POST = async (request: Request) => {
       );
     }
 
-    let identityMeta = null;
-    if (result.type === "user") {
-      try {
-        identityMeta = await fetchUserIdentityMeta(login);
-        const configIdentities = (
-          result.config as
-            | (typeof result.config & {
-                identities?: { npm?: string; stackoverflow?: string };
-              })
-            | undefined
-        )?.identities;
-        const npmHandle =
-          configIdentities?.npm ||
-          (identityMeta?.identities?.npm?.verified
-            ? identityMeta.identities.npm.handle
-            : undefined);
-        const soId =
-          configIdentities?.stackoverflow ||
-          (identityMeta?.identities?.stackoverflow?.verified
-            ? identityMeta.identities.stackoverflow.handle
-            : undefined);
-
-        const [npmUser, stackoverflowUser, orgReposList] = await Promise.all([
-          npmHandle
-            ? fetchNpmUser(npmHandle).catch(() => null)
-            : Promise.resolve(null),
-          soId
-            ? fetchStackOverflowUser(soId, {
-                apiKey: process.env.STACKEXCHANGE_API_KEY,
-              }).catch(() => null)
-            : Promise.resolve(null),
-          Promise.all(
-            (result.metadata?.organizations || []).map(
-              async (org: { login: string }) => {
-                const orgToken =
-                  (await getInstallationToken(org.login)) || options.token;
-                return getCachedOrganizationData(
-                  org.login,
-                  { token: orgToken },
-                  false,
-                )
-                  .then((d) => d.repositories || [])
-                  .catch(() => []);
-              },
-            ),
-          ),
-        ]);
-
-        const scores = calculateIdentityScore({
-          repositories: [...result.repositories, ...orgReposList.flat()],
-          externalContributions: result.externalContributions,
-          organizations: result.metadata.organizations,
-          npmUser,
-          stackoverflowUser,
-        });
-        await syncUserBadgeBackground(login, scores);
-      } catch (badgeErr) {
-        console.error("[Badges] Background user badge sync error:", badgeErr);
-      }
-    }
+    const identityMeta =
+      result.type === "user"
+        ? await fetchUserIdentityMeta(login).catch(() => null)
+        : null;
 
     return NextResponse.json({
       ...result,

@@ -9,10 +9,8 @@ import {
   generateOSSIQBadgeSvg,
   getUserBadge,
   parseBadgeQueryParams,
-  syncBadgeToGithubAppRepo,
-  syncFileToGithubAppRepo,
+  syncFilesToGithubAppRepo,
   syncUserBadgeBackground,
-  syncUserIdentityMeta,
   type UserMetric,
 } from "@/lib/badges";
 import { resolveInstallationAndUserToken } from "@/lib/cookie-token";
@@ -63,32 +61,38 @@ export const GET = async (
     if (metric === "overall") {
       try {
         const cleanLower = cleanUser.toLowerCase();
-        await syncBadgeToGithubAppRepo({
-          filePath: `user/${cleanLower}.json`,
-          badgeData,
-        });
         const parsedScore = Number.parseInt(
           badgeData.message.split("/")[0] || "",
           10,
         );
-        if (!Number.isNaN(parsedScore)) {
-          await Promise.all([
-            syncFileToGithubAppRepo({
-              filePath: `user/${cleanLower}.svg`,
-              content: generateOSSIQBadgeSvg({
-                score: parsedScore,
-                theme: "dark",
-              }),
-            }),
-            syncFileToGithubAppRepo({
-              filePath: `user/${cleanLower}-light.svg`,
-              content: generateOSSIQBadgeSvg({
-                score: parsedScore,
-                theme: "light",
-              }),
-            }),
-          ]);
-        }
+        const files = [
+          {
+            filePath: `user/${cleanLower}.json`,
+            content: `${JSON.stringify(badgeData, null, 2)}\n`,
+          },
+          ...(!Number.isNaN(parsedScore)
+            ? [
+                {
+                  filePath: `user/${cleanLower}.svg`,
+                  content: generateOSSIQBadgeSvg({
+                    score: parsedScore,
+                    theme: "dark",
+                  }),
+                },
+                {
+                  filePath: `user/${cleanLower}-light.svg`,
+                  content: generateOSSIQBadgeSvg({
+                    score: parsedScore,
+                    theme: "light",
+                  }),
+                },
+              ]
+            : []),
+        ];
+        await syncFilesToGithubAppRepo({
+          files,
+          commitMessage: `chore(badges): update user/${cleanLower} [skip ci]`,
+        });
       } catch (err) {
         console.error("[Badges] User route badge sync error:", err);
       }
@@ -117,20 +121,7 @@ export const POST = async (
     const { username } = await context.params;
     const cleanUser = username.toLowerCase();
     const sessionLogin = await getAuthenticatedGithubLogin();
-
-    if (!sessionLogin) {
-      return NextResponse.json(
-        { error: "Authentication required to verify and persist badge." },
-        { status: 401 },
-      );
-    }
-
-    if (sessionLogin !== cleanUser) {
-      return NextResponse.json(
-        { error: "Only the profile owner can persist verified identities." },
-        { status: 403 },
-      );
-    }
+    const isOwner = sessionLogin === cleanUser;
 
     const body = (await request.json().catch(() => ({}))) as {
       npm?: string;
@@ -144,12 +135,21 @@ export const POST = async (
       undefined,
       "Badge Sync API",
     );
-    const devData = await getCachedDeveloperData(cleanUser, 10, { token });
+    const devData = await getCachedDeveloperData(cleanUser, 10, {
+      token: token || undefined,
+    });
+
+    const orgLoginsToFetch =
+      body.orgLogins && body.orgLogins.length > 0
+        ? body.orgLogins
+        : (devData.metadata?.organizations || []).map(
+            (o: { login: string }) => o.login,
+          );
 
     const orgRepos = (
       await Promise.all(
-        (body.orgLogins || []).map((org) =>
-          getCachedOrganizationData(org, { token })
+        orgLoginsToFetch.map((org) =>
+          getCachedOrganizationData(org, { token: token || undefined })
             .then((d) => d.repositories || [])
             .catch(() => []),
         ),
@@ -192,7 +192,7 @@ export const POST = async (
           verifiedAt: new Date().toISOString(),
         };
       }
-    } else {
+    } else if (isOwner) {
       delete nextMeta.identities.npm;
     }
 
@@ -201,7 +201,11 @@ export const POST = async (
       const soUser = await fetchStackOverflowUser(body.so, {
         apiKey: process.env.STACKEXCHANGE_API_KEY,
       });
-      const res = verifyStackOverflowBacklink(cleanUser, soUser);
+      const res = verifyStackOverflowBacklink(cleanUser, soUser, {
+        socialLinks: devData.metadata?.socialLinks,
+        blog: devData.metadata?.blog,
+        readme: devData.metadata?.readme,
+      });
       verification.stackoverflow = res;
       if (res.verified) {
         verifiedSoUser = soUser;
@@ -213,7 +217,7 @@ export const POST = async (
           verifiedAt: new Date().toISOString(),
         };
       }
-    } else {
+    } else if (isOwner) {
       delete nextMeta.identities.stackoverflow;
     }
 
@@ -222,6 +226,17 @@ export const POST = async (
       (!body.so || !!verification.stackoverflow?.verified);
 
     if (!allRequestedVerified) {
+      if (!isOwner && !sessionLogin) {
+        return NextResponse.json(
+          {
+            synced: false,
+            error:
+              "Sign in as profile owner or provide a verifiable backlink to persist.",
+            verification,
+          },
+          { status: 401 },
+        );
+      }
       return NextResponse.json(
         {
           synced: false,
@@ -239,9 +254,11 @@ export const POST = async (
       stackoverflowUser: verifiedSoUser,
     });
 
-    await Promise.all([
-      syncUserIdentityMeta(cleanUser, nextMeta),
-      syncUserBadgeBackground(cleanUser, scores),
+    await syncUserBadgeBackground(cleanUser, scores, [
+      {
+        filePath: `meta/user/${cleanUser}.json`,
+        content: `${JSON.stringify(nextMeta, null, 2)}\n`,
+      },
     ]);
 
     return NextResponse.json({

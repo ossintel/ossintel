@@ -7,8 +7,7 @@ import {
   getRepoBadge,
   parseBadgeQueryParams,
   type RepoMetric,
-  syncBadgeToGithubAppRepo,
-  syncFileToGithubAppRepo,
+  syncFilesToGithubAppRepo,
 } from "@/lib/badges";
 
 export const dynamic = "force-dynamic";
@@ -41,32 +40,38 @@ export const GET = async (
       try {
         const cleanOwner = owner.toLowerCase();
         const cleanRepoLower = cleanRepo.toLowerCase();
-        await syncBadgeToGithubAppRepo({
-          filePath: `repo/${cleanOwner}/${cleanRepoLower}.json`,
-          badgeData,
-        });
         const parsedScore = Number.parseInt(
           badgeData.message.split("/")[0] || "",
           10,
         );
-        if (!Number.isNaN(parsedScore)) {
-          await Promise.all([
-            syncFileToGithubAppRepo({
-              filePath: `repo/${cleanOwner}/${cleanRepoLower}.svg`,
-              content: generateOSSIQBadgeSvg({
-                score: parsedScore,
-                theme: "dark",
-              }),
-            }),
-            syncFileToGithubAppRepo({
-              filePath: `repo/${cleanOwner}/${cleanRepoLower}-light.svg`,
-              content: generateOSSIQBadgeSvg({
-                score: parsedScore,
-                theme: "light",
-              }),
-            }),
-          ]);
-        }
+        const files = [
+          {
+            filePath: `repo/${cleanOwner}/${cleanRepoLower}.json`,
+            content: `${JSON.stringify(badgeData, null, 2)}\n`,
+          },
+          ...(!Number.isNaN(parsedScore)
+            ? [
+                {
+                  filePath: `repo/${cleanOwner}/${cleanRepoLower}.svg`,
+                  content: generateOSSIQBadgeSvg({
+                    score: parsedScore,
+                    theme: "dark",
+                  }),
+                },
+                {
+                  filePath: `repo/${cleanOwner}/${cleanRepoLower}-light.svg`,
+                  content: generateOSSIQBadgeSvg({
+                    score: parsedScore,
+                    theme: "light",
+                  }),
+                },
+              ]
+            : []),
+        ];
+        await syncFilesToGithubAppRepo({
+          files,
+          commitMessage: `chore(badges): update repo/${cleanOwner}/${cleanRepoLower} [skip ci]`,
+        });
       } catch (err) {
         console.error("[Badges] Repo route badge sync error:", err);
       }

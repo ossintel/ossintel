@@ -87,6 +87,11 @@ type StackOverflowUserWithProfile = NormalizedStackOverflowUser & {
 export const verifyStackOverflowBacklink = (
   githubLogin: string,
   soUser: StackOverflowUserWithProfile,
+  githubProfile?: {
+    socialLinks?: string[];
+    blog?: string | null;
+    readme?: string;
+  },
 ): BacklinkVerificationResult => {
   const escapedLogin = githubLogin.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const githubRegex = new RegExp(
@@ -95,8 +100,8 @@ export const verifyStackOverflowBacklink = (
   );
   const tokenRegex = new RegExp(`ossintel-verify:${escapedLogin}`, "i");
 
-  const sources = [soUser.websiteUrl || "", soUser.aboutMe || ""];
-  for (const src of sources) {
+  const soSources = [soUser.websiteUrl || "", soUser.aboutMe || ""];
+  for (const src of soSources) {
     if (githubRegex.test(src) || tokenRegex.test(src)) {
       return {
         verified: true,
@@ -106,9 +111,30 @@ export const verifyStackOverflowBacklink = (
     }
   }
 
+  // Also accept a link from the owner's GitHub profile (socialLinks, blog, or profile README)
+  const escapedSoId = soUser.userId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const soUrlRegex = new RegExp(
+    `stackoverflow\\.com/users/${escapedSoId}(?:[/?#\\s"']|$)`,
+    "i",
+  );
+  const githubSources = [
+    ...(githubProfile?.socialLinks || []),
+    githubProfile?.blog || "",
+    githubProfile?.readme || "",
+  ];
+  for (const src of githubSources) {
+    if (soUrlRegex.test(src)) {
+      return {
+        verified: true,
+        method: "github-profile-link",
+        proof: `github.com/${githubLogin} -> stackoverflow.com/users/${soUser.userId}`,
+      };
+    }
+  }
+
   return {
     verified: false,
-    reason: `Stack Overflow profile ${soUser.userId} does not link back to https://github.com/${githubLogin} in its Website Link or About Me.`,
+    reason: `Stack Overflow profile ${soUser.userId} does not link back to https://github.com/${githubLogin} (nor does your GitHub profile link to stackoverflow.com/users/${soUser.userId}).`,
   };
 };
 
