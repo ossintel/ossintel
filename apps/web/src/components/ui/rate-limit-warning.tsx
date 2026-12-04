@@ -18,9 +18,12 @@ export const RateLimitWarning: React.FC<RateLimitWarningProps> = ({
   error,
   onRetry,
   onDismiss,
-  isAppInstalled = false,
+  isAppInstalled,
   uninstalledOrgs = [],
 }) => {
+  const effectiveAppInstalled =
+    isAppInstalled ??
+    Boolean((error as { isAppInstalled?: boolean } | null)?.isAppInstalled);
   const [cooldown, setCooldown] = useState("");
 
   // Cooldown countdown timer
@@ -73,7 +76,7 @@ export const RateLimitWarning: React.FC<RateLimitWarningProps> = ({
 
       {/* OAuth Sign In Action & App Installation */}
       <div className="border-t border-slate-800/80 pt-4 mt-1 space-y-4">
-        {!isAppInstalled ? (
+        {!effectiveAppInstalled ? (
           <>
             <div className="space-y-2">
               <p className="text-xs text-slate-400">

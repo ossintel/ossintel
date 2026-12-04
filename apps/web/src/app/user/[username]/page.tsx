@@ -500,6 +500,17 @@ function UserDashboardContent() {
               </button>
             </div>
           </div>
+        ) : !userQuery.data && !isLoadingCombined && errorCombined ? (
+          <div className="max-w-xl mx-auto w-full py-12">
+            <ErrorAlert
+              error={errorCombined}
+              message={errorCombined.message}
+              onRetry={handleRefresh}
+              isAppInstalled={
+                (errorCombined as { isAppInstalled?: boolean })?.isAppInstalled
+              }
+            />
+          </div>
         ) : (
           userQuery.data &&
           clientIntel &&
@@ -922,8 +933,8 @@ function UserDashboardContent() {
 
         {/* Floating Toast Container */}
         <div className="fixed bottom-6 right-6 z-50 flex flex-col gap-4 max-w-sm w-full pointer-events-none">
-          {/* Toast 1: Unified Error Alert */}
-          {errorCombined && !dismissedError && (
+          {/* Toast 1: Unified Error Alert (only when dashboard is already loaded) */}
+          {userQuery.data && errorCombined && !dismissedError && (
             <ErrorAlert
               error={errorCombined}
               message={errorCombined.message}

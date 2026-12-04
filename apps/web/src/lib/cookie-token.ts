@@ -29,7 +29,7 @@ export const resolveInstallationAndUserToken = async (
   let token = await getInstallationToken(login);
   const isAppInstalled = isAppConfigured
     ? !!token || !!(await getInstallationId(login))
-    : true;
+    : false;
 
   if (token) {
     console.log(

@@ -6,16 +6,18 @@ import { getCachedOrganizationData } from "@/lib/server-cache";
 export const dynamic = "force-dynamic";
 
 export const POST = async (request: Request) => {
+  let isAppInstalled = false;
   try {
     const { query, token: reqToken, forceRefresh } = await request.json();
     const login = query || "";
 
-    const { token, isAppInstalled } = await resolveInstallationAndUserToken(
+    const resolved = await resolveInstallationAndUserToken(
       login,
       reqToken,
       "Org API",
     );
-    const options = { token };
+    isAppInstalled = resolved.isAppInstalled;
+    const options = { token: resolved.token || undefined };
 
     const result = await getCachedOrganizationData(
       login,
@@ -28,6 +30,8 @@ export const POST = async (request: Request) => {
     });
   } catch (error: unknown) {
     console.error("Organization API failed", error);
-    return handleGithubRouteError(error, "Failed to fetch organization");
+    return handleGithubRouteError(error, "Failed to fetch organization", {
+      isAppInstalled,
+    });
   }
 };

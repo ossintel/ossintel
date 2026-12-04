@@ -35,10 +35,16 @@ export const fetchWithCache = async <T>(
       data.error === "rate_limit" ||
       message.includes("Rate Limit Exceeded")
     ) {
-      (errorObj as { isRateLimit?: boolean; resetTime?: string }).isRateLimit =
-        true;
-      (errorObj as { isRateLimit?: boolean; resetTime?: string }).resetTime =
-        data.resetTime;
+      const rateErr = errorObj as {
+        isRateLimit?: boolean;
+        resetTime?: string;
+        isAppInstalled?: boolean;
+      };
+      rateErr.isRateLimit = true;
+      rateErr.resetTime = data.resetTime;
+      if (typeof data.isAppInstalled === "boolean") {
+        rateErr.isAppInstalled = data.isAppInstalled;
+      }
     }
     throw errorObj;
   }

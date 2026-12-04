@@ -181,6 +181,7 @@ export const getFriendlyErrorMessage = (
 export const handleGithubRouteError = (
   error: unknown,
   defaultMessage: string,
+  extra?: { isAppInstalled?: boolean },
 ): NextResponse => {
   const errObj = error as {
     name?: string;
@@ -202,6 +203,9 @@ export const handleGithubRouteError = (
           ? errObj.resetTime.toISOString()
           : new Date(Date.now() + oneHourMs).toISOString(),
         message: errObj.message || "GitHub API Rate Limit Exceeded",
+        ...(extra?.isAppInstalled !== undefined
+          ? { isAppInstalled: extra.isAppInstalled }
+          : {}),
       },
       { status: 403 },
     );

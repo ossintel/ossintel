@@ -42,7 +42,7 @@ export const POST = async (request: Request) => {
     reqToken,
     "User API",
   );
-  const options = { token };
+  const options = { token: token || undefined };
 
   const isAppConfigured = !!(
     process.env.GITHUB_APP_ID && process.env.GITHUB_APP_PRIVATE_KEY
@@ -181,6 +181,8 @@ export const POST = async (request: Request) => {
       }
     }
 
-    return handleGithubRouteError(error, "Failed to fetch user");
+    return handleGithubRouteError(error, "Failed to fetch user", {
+      isAppInstalled,
+    });
   }
 };
