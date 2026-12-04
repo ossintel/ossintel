@@ -92,6 +92,7 @@ Always activate and follow the workspace skills:
 ### Rebranding the Monorepo (`pnpm rebrand`)
 
 When starting a new project from this template:
+
 ```bash
 pnpm rebrand
 ```
@@ -112,10 +113,12 @@ pnpm gen exp    # Scaffold example app (Vite or Next.js)
 ### Automated Icon Generation (`pnpm gen:icons`)
 
 Generate all required web app icons and favicons from a single high-resolution square logo (SVG/PNG >= 1024x1024):
+
 ```bash
 pnpm gen:icons <path-to-logo.png>
 ```
 Outputs:
+
 - `apps/web/src/app/icon.png` (512x512 transparent PNG)
 - `apps/web/src/app/apple-icon.jpg` (1024x1024 on `#ffffff`)
 - `apps/web/public/favicon.ico` (multi-resolution 16, 32, 48)
@@ -123,6 +126,7 @@ Outputs:
 ### Building Packages & Web Portal
 
 Turboforge optimizes CI and local build speeds by decoupling package builds from the documentation site:
+
 - `pnpm build`: Default build. Builds all workspace packages using Turbo, deliberately excluding `@app/web` for near-instant 2–5s builds.
 - `pnpm build:web`: Builds only the Next.js / Fumadocs documentation portal.
 - `pnpm build:all`: Compiles all packages and the documentation portal together.
@@ -142,6 +146,7 @@ pnpm docs
 ## 6. Pre-Commit & PR Verification Checklist
 
 Before committing or pushing changes:
+
 1. `pnpm typecheck` passes with 0 errors across all packages.
 2. `pnpm lint` (`biome check .`) passes without warnings or formatting errors.
 3. `pnpm test` runs cleanly.

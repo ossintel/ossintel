@@ -158,11 +158,13 @@ Embed verifiable, deterministic OSSIntel telemetry in your `README.md`.
 Zero-infrastructure, dual-color badges with the OSSIntel eye wordmark, edge-cached via GitHub Raw CDN:
 
 **Dark Theme (Default):**
+
 ```markdown
 [![OSSIQ](https://raw.githubusercontent.com/ossintel/badges/main/repo/ossintel/ossintel.svg)](https://ossintel.js.org/repo/ossintel/ossintel)
 ```
 
 **Light Theme:**
+
 ```markdown
 [![OSSIQ](https://raw.githubusercontent.com/ossintel/badges/main/repo/ossintel/ossintel-light.svg)](https://ossintel.js.org/repo/ossintel/ossintel)
 ```

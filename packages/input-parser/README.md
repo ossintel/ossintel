@@ -116,6 +116,10 @@ const ignorePath = shouldIgnorePath("legacy/old-package/package.json", config);
 
 // Check repository exclusions
 const isExcluded = shouldExcludeRepo("user/outdated-project", config);
+
+// Access declared linked identities (e.g. npm & Stack Overflow)
+const npmHandle = config.identities?.npm;
+const stackOverflowId = config.identities?.stackoverflow;
 ```
 
 ---
@@ -137,7 +141,6 @@ $ npm install @ossintel/input-parser
 ```bash
 $ yarn add @ossintel/input-parser
 ```
-
 
 ## License
 
