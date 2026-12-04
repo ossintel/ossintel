@@ -242,32 +242,6 @@ function UserDashboardContent() {
     }
   }, [userQuery.data, linkedNpm, linkedSO]);
 
-  const handleSyncVerifiedBadge = useCallback(
-    (proofPackageName?: string) => {
-      if (!githubUsername) return;
-      if (!isProfileOwner) {
-        setUnauthorizedSync(true);
-        return;
-      }
-      setUnauthorizedSync(false);
-      badgeSyncMutation.mutate({
-        username: githubUsername,
-        npm: linkedNpm || undefined,
-        so: linkedSO || undefined,
-        orgLogins: selectedOrgs,
-        proofPackageName,
-      });
-    },
-    [
-      githubUsername,
-      isProfileOwner,
-      linkedNpm,
-      linkedSO,
-      selectedOrgs,
-      badgeSyncMutation,
-    ],
-  );
-
   // Redirect between /user/ and /org/ based on loaded profile type
   useEffect(() => {
     if (userQuery.data?.type === "org" && params.username) {
@@ -432,6 +406,63 @@ function UserDashboardContent() {
     externalContributions: userQuery.data?.externalContributions || [],
     organizations: userQuery.data?.metadata?.organizations || [],
   });
+
+  const handleSyncVerifiedBadge = useCallback(
+    (proofPackageName?: string, forceSync = false) => {
+      if (!githubUsername) return;
+      setUnauthorizedSync(false);
+      badgeSyncMutation.mutate(
+        {
+          username: githubUsername,
+          npm: linkedNpm || undefined,
+          so: linkedSO || undefined,
+          orgLogins: selectedOrgs,
+          proofPackageName,
+          expectedScore: clientIntel?.scores?.overall,
+          identityMeta: userQuery.data?.identityMeta,
+          forceSync,
+        },
+        {
+          onSuccess: (res) => {
+            if (res.status === "unauthorized" && !isProfileOwner) {
+              setUnauthorizedSync(true);
+            }
+          },
+        },
+      );
+    },
+    [
+      githubUsername,
+      isProfileOwner,
+      linkedNpm,
+      linkedSO,
+      selectedOrgs,
+      clientIntel?.scores?.overall,
+      userQuery.data?.identityMeta,
+      badgeSyncMutation,
+    ],
+  );
+
+  // Auto-sync user badge once all linked data sources settle so ossintel/badges always matches the card
+  const lastAutoSyncKeyRef = useRef<string>("");
+  useEffect(() => {
+    if (!githubUsername || !userQuery.data || isFetchingCombined) return;
+    const score = clientIntel?.scores?.overall;
+    if (score === undefined) return;
+    const syncKey = `${githubUsername.toLowerCase()}:${score}:${linkedNpm}:${linkedSO}:${selectedOrgs.join(",")}`;
+    if (lastAutoSyncKeyRef.current === syncKey) return;
+    lastAutoSyncKeyRef.current = syncKey;
+    handleSyncVerifiedBadge();
+  }, [
+    githubUsername,
+    userQuery.data,
+    isFetchingCombined,
+    clientIntel?.scores?.overall,
+    linkedNpm,
+    linkedSO,
+    selectedOrgs,
+    handleSyncVerifiedBadge,
+  ]);
 
   const fullAnalysisData = useMemo(() => {
     return {
@@ -1002,7 +1033,7 @@ function UserDashboardContent() {
           previewCacheKey={badgePreviewCacheKey}
           syncStatus={badgeSyncStatus}
           verification={badgeVerification}
-          onVerifyAndSync={handleSyncVerifiedBadge}
+          onVerifyAndSync={(pkg) => handleSyncVerifiedBadge(pkg, true)}
         />
       </main>
     </div>

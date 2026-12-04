@@ -1,6 +1,9 @@
 import { useMutation } from "@tanstack/react-query";
 import type { BadgeSyncStatus } from "@/components/dashboard/badge-modal";
-import type { BacklinkVerificationResult } from "@/lib/identity-verification";
+import type {
+  BacklinkVerificationResult,
+  UserIdentityMeta,
+} from "@/lib/identity-verification";
 
 export interface SyncUserBadgeInput {
   username: string;
@@ -8,6 +11,9 @@ export interface SyncUserBadgeInput {
   so?: string;
   orgLogins?: string[];
   proofPackageName?: string;
+  expectedScore?: number;
+  identityMeta?: UserIdentityMeta | null;
+  forceSync?: boolean;
 }
 
 export interface SyncUserBadgeResult {
@@ -19,9 +25,73 @@ export interface SyncUserBadgeResult {
   cacheKey?: number;
 }
 
+const isCdnBadgeUpToDate = async ({
+  username,
+  expectedScore,
+  npm,
+  so,
+  identityMeta,
+}: {
+  username: string;
+  expectedScore?: number;
+  npm?: string;
+  so?: string;
+  identityMeta?: UserIdentityMeta | null;
+}): Promise<boolean> => {
+  if (expectedScore === undefined) return false;
+  const persistedNpm = identityMeta?.identities?.npm?.verified
+    ? identityMeta.identities.npm.handle
+    : undefined;
+  const persistedSo = identityMeta?.identities?.stackoverflow?.verified
+    ? identityMeta.identities.stackoverflow.handle
+    : undefined;
+
+  if (
+    (npm || undefined) !== persistedNpm ||
+    (so || undefined) !== persistedSo
+  ) {
+    return false;
+  }
+
+  try {
+    const res = await fetch(
+      `https://raw.githubusercontent.com/ossintel/badges/main/user/${username.toLowerCase()}.json`,
+      { cache: "no-store" },
+    );
+    if (!res.ok) return false;
+    const badge = (await res.json()) as { message?: string };
+    return badge.message === `${expectedScore}/100`;
+  } catch {
+    return false;
+  }
+};
+
 export const useSyncUserBadge = () => {
   return useMutation<SyncUserBadgeResult, Error, SyncUserBadgeInput>({
-    mutationFn: async ({ username, npm, so, orgLogins, proofPackageName }) => {
+    mutationFn: async ({
+      username,
+      npm,
+      so,
+      orgLogins,
+      proofPackageName,
+      expectedScore,
+      identityMeta,
+      forceSync,
+    }) => {
+      if (
+        !forceSync &&
+        !proofPackageName &&
+        (await isCdnBadgeUpToDate({
+          username,
+          expectedScore,
+          npm,
+          so,
+          identityMeta,
+        }))
+      ) {
+        return { status: "synced" };
+      }
+
       const res = await fetch(
         `/api/badges/user/${encodeURIComponent(username)}`,
         {

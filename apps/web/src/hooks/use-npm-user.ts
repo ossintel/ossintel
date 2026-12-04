@@ -1,7 +1,7 @@
-import type { NormalizedNpmUser } from "@ossintel/npm";
+import { fetchNpmUser, type NormalizedNpmUser } from "@ossintel/npm";
 import { useQuery } from "@tanstack/react-query";
 import { useRef } from "react";
-import { fetchWithCache } from "@/lib/api-client";
+import { getCacheItem, setCacheItem } from "@/lib/cache";
 
 export const useNpmUser = (username: string) => {
   const cleanUsername = username?.trim();
@@ -11,15 +11,14 @@ export const useNpmUser = (username: string) => {
     queryKey: ["npm-user", cleanUsername?.toLowerCase()],
     queryFn: async () => {
       const forceRefresh = isRefreshingRef.current;
+      const cacheKey = `npm-user:${cleanUsername.toLowerCase()}`;
       try {
-        const data = await fetchWithCache<NormalizedNpmUser>(
-          `npm-user:${cleanUsername.toLowerCase()}`,
-          "/api/npm/user",
-          {
-            query: cleanUsername,
-          },
-          forceRefresh,
-        );
+        if (!forceRefresh) {
+          const cached = await getCacheItem<NormalizedNpmUser>(cacheKey);
+          if (cached) return cached;
+        }
+        const data = await fetchNpmUser(cleanUsername);
+        await setCacheItem(cacheKey, data);
         return data;
       } finally {
         isRefreshingRef.current = false;

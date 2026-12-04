@@ -12,6 +12,7 @@ import {
 import type React from "react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { generateOSSIQBadgeSvg } from "@/lib/badge-svg";
 import type { BacklinkVerificationResult } from "@/lib/identity-verification";
 
 export type BadgeSyncStatus =
@@ -93,9 +94,16 @@ export const BadgeModal: React.FC<BadgeModalProps> = ({
   // Active badge URL based on provider selection
   const activeBadgeUrl =
     provider === "ossintel" ? ossintelBadgeUrl : shieldsBadgeUrl;
-  const previewBadgeUrl = previewCacheKey
-    ? `${activeBadgeUrl}${activeBadgeUrl.includes("?") ? "&" : "?"}t=${previewCacheKey}`
-    : activeBadgeUrl;
+
+  // Live Preview URL: render exact currentScore SVG immediately to bypass GitHub Raw CDN 5-min cache
+  const previewBadgeUrl =
+    provider === "ossintel" && currentScore !== undefined
+      ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
+          generateOSSIQBadgeSvg({ score: currentScore, theme }),
+        )}`
+      : previewCacheKey
+        ? `${activeBadgeUrl}${activeBadgeUrl.includes("?") ? "&" : "?"}t=${previewCacheKey}`
+        : activeBadgeUrl;
 
   const markdownSnippet = `[![OSSIQ](${activeBadgeUrl})](${destinationUrl})`;
   const htmlSnippet = `<a href="${destinationUrl}"><img src="${activeBadgeUrl}" alt="OSSIQ" /></a>`;
