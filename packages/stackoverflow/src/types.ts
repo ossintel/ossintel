@@ -34,6 +34,8 @@ export interface NormalizedStackOverflowUser {
   questionCount: number;
   acceptanceRate: number; // Percentage of answers accepted
   profileLink: string;
+  websiteUrl?: string;
+  aboutMe?: string;
   avatarUrl: string;
   yearsActive: number;
   topTags: StackOverflowTag[];

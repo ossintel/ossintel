@@ -18,6 +18,8 @@ interface RawSOUser {
   creation_date: number; // Unix timestamp
   profile_image: string;
   link: string;
+  website_url?: string;
+  about_me?: string;
   badge_counts: {
     gold: number;
     silver: number;
@@ -124,6 +126,8 @@ export const fetchStackOverflowUser = async (
     questionCount,
     acceptanceRate,
     profileLink: rawUser.link,
+    websiteUrl: rawUser.website_url,
+    aboutMe: rawUser.about_me,
     avatarUrl: rawUser.profile_image,
     yearsActive,
     topTags,
