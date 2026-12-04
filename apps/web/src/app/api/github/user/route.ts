@@ -6,7 +6,7 @@ import { NextResponse } from "next/server";
 import { handleGithubRouteError } from "@/lib/api-helpers";
 import { syncUserBadgeBackground } from "@/lib/badges";
 import { resolveInstallationAndUserToken } from "@/lib/cookie-token";
-import { getInstallationMap } from "@/lib/github-app";
+import { getInstallationMap, getInstallationToken } from "@/lib/github-app";
 import { fetchUserIdentityMeta } from "@/lib/identity-verification";
 import {
   getCachedDeveloperData,
@@ -41,6 +41,7 @@ export const POST = async (request: Request) => {
     login,
     reqToken,
     "User API",
+    forceRefresh,
   );
   const options = { token: token || undefined };
 
@@ -101,7 +102,7 @@ export const POST = async (request: Request) => {
             ? identityMeta.identities.stackoverflow.handle
             : undefined);
 
-        const [npmUser, stackoverflowUser] = await Promise.all([
+        const [npmUser, stackoverflowUser, orgReposList] = await Promise.all([
           npmHandle
             ? fetchNpmUser(npmHandle).catch(() => null)
             : Promise.resolve(null),
@@ -110,10 +111,25 @@ export const POST = async (request: Request) => {
                 apiKey: process.env.STACKEXCHANGE_API_KEY,
               }).catch(() => null)
             : Promise.resolve(null),
+          Promise.all(
+            (result.metadata?.organizations || []).map(
+              async (org: { login: string }) => {
+                const orgToken =
+                  (await getInstallationToken(org.login)) || options.token;
+                return getCachedOrganizationData(
+                  org.login,
+                  { token: orgToken },
+                  false,
+                )
+                  .then((d) => d.repositories || [])
+                  .catch(() => []);
+              },
+            ),
+          ),
         ]);
 
         const scores = calculateIdentityScore({
-          repositories: result.repositories,
+          repositories: [...result.repositories, ...orgReposList.flat()],
           externalContributions: result.externalContributions,
           organizations: result.metadata.organizations,
           npmUser,

@@ -1,4 +1,4 @@
-import { unstable_cache } from "next/cache";
+import { revalidateTag, unstable_cache } from "next/cache";
 import { App } from "octokit";
 import {
   GITHUB_APP_CACHE_TTL,
@@ -66,9 +66,20 @@ const getCachedInstallationsList = unstable_cache(
 );
 
 // 3. Public API
-export const getInstallationMap = async (): Promise<Map<string, number>> => {
+export const refreshInstallationsCache = (): void => {
+  revalidateTag(GITHUB_APP_INSTALLATIONS_CACHE_TAG, { expire: 0 });
+};
+
+export const getInstallationMap = async (
+  forceRefresh = false,
+): Promise<Map<string, number>> => {
   try {
-    const list = await getCachedInstallationsList();
+    const list = forceRefresh
+      ? await fetchInstallationsRaw()
+      : await getCachedInstallationsList();
+    if (forceRefresh) {
+      refreshInstallationsCache();
+    }
     const map = new Map<string, number>();
     for (const item of list) {
       map.set(item.login, item.id);
@@ -82,9 +93,15 @@ export const getInstallationMap = async (): Promise<Map<string, number>> => {
 
 export const getInstallationId = async (
   login: string,
+  forceRefresh = false,
 ): Promise<number | undefined> => {
-  const map = await getInstallationMap();
-  const instId = map.get(login.toLowerCase());
+  let map = await getInstallationMap(forceRefresh);
+  let instId = map.get(login.toLowerCase());
+  // On cache miss, perform a single live revalidation in case the app was just installed
+  if (!instId && !forceRefresh) {
+    map = await getInstallationMap(true);
+    instId = map.get(login.toLowerCase());
+  }
   console.log(
     `[GitHub App] Installation lookup for '${login}': ${instId ? `Found (${instId})` : "Not Found"}`,
   );
@@ -93,8 +110,9 @@ export const getInstallationId = async (
 
 export const getInstallationToken = async (
   login: string,
+  forceRefresh = false,
 ): Promise<string | undefined> => {
-  const installationId = await getInstallationId(login);
+  const installationId = await getInstallationId(login, forceRefresh);
   if (!installationId) return undefined;
 
   const appId = process.env.GITHUB_APP_ID;

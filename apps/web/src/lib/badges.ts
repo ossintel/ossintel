@@ -24,6 +24,7 @@ import {
 } from "./identity-verification";
 import {
   getCachedDeveloperData,
+  getCachedOrganizationData,
   getCachedRepositoryData,
 } from "./server-cache";
 
@@ -386,7 +387,7 @@ export const getUserBadge = async (
       ? meta.identities.stackoverflow.handle
       : undefined);
 
-  const [npmUser, stackoverflowUser] = await Promise.all([
+  const [npmUser, stackoverflowUser, orgReposList] = await Promise.all([
     npmHandle
       ? fetchNpmUser(npmHandle).catch((err) => {
           console.error(`[Badges] Failed to fetch npm user ${npmHandle}:`, err);
@@ -401,10 +402,18 @@ export const getUserBadge = async (
           return null;
         })
       : Promise.resolve(null),
+    Promise.all(
+      (raw.metadata.organizations || []).map(async (org) => {
+        const orgToken = await resolveBadgeReadToken(org.login);
+        return getCachedOrganizationData(org.login, { token: orgToken })
+          .then((d) => d.repositories || [])
+          .catch(() => []);
+      }),
+    ),
   ]);
 
   const scores = calculateIdentityScore({
-    repositories: raw.repositories,
+    repositories: [...raw.repositories, ...orgReposList.flat()],
     externalContributions: raw.externalContributions,
     organizations: raw.metadata.organizations,
     npmUser,

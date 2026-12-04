@@ -15,6 +15,7 @@ export const POST = async (request: Request) => {
       login,
       reqToken,
       "Org API",
+      !!forceRefresh,
     );
     isAppInstalled = resolved.isAppInstalled;
     const options = { token: resolved.token || undefined };

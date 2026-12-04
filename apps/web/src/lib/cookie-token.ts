@@ -22,13 +22,14 @@ export const resolveInstallationAndUserToken = async (
   login: string,
   reqToken?: string,
   apiName = "API",
+  forceRefresh = false,
 ): Promise<{ token: string; isAppInstalled: boolean }> => {
   const isAppConfigured = !!(
     process.env.GITHUB_APP_ID && process.env.GITHUB_APP_PRIVATE_KEY
   );
-  let token = await getInstallationToken(login);
+  let token = await getInstallationToken(login, forceRefresh);
   const isAppInstalled = isAppConfigured
-    ? !!token || !!(await getInstallationId(login))
+    ? !!token || !!(await getInstallationId(login, forceRefresh))
     : false;
 
   if (token) {
