@@ -10,9 +10,19 @@ import {
   User,
 } from "lucide-react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { AINarrator } from "@/components/dashboard/ai-narrator";
-import { BadgeModal } from "@/components/dashboard/badge-modal";
+import {
+  BadgeModal,
+  type BadgeSyncStatus,
+} from "@/components/dashboard/badge-modal";
 import { DimensionBreakdown } from "@/components/dashboard/dimension-breakdown";
 import { EcosystemGraph } from "@/components/dashboard/ecosystem-graph";
 import { FindingsList } from "@/components/dashboard/findings-list";
@@ -36,6 +46,7 @@ import { useGithubUser } from "@/hooks/use-github-user";
 import { useNpmUser } from "@/hooks/use-npm-user";
 import { useStackOverflowUser } from "@/hooks/use-stackoverflow-user";
 import { clearCache, getCacheSettings, saveCacheSettings } from "@/lib/cache";
+import type { BacklinkVerificationResult } from "@/lib/identity-verification";
 
 const STEPS = [
   "Establishing connection to GitHub APIs...",
@@ -140,9 +151,22 @@ function UserDashboardContent() {
   // API Key configurations state
   const [showTokensConfig, setShowTokensConfig] = useState(false);
   const [isBadgeModalOpen, setIsBadgeModalOpen] = useState(false);
+  const [badgeSyncStatus, setBadgeSyncStatus] =
+    useState<BadgeSyncStatus>("idle");
+  const [badgeVerification, setBadgeVerification] = useState<{
+    npm?: BacklinkVerificationResult;
+    stackoverflow?: BacklinkVerificationResult;
+  }>();
+  const [badgePreviewCacheKey, setBadgePreviewCacheKey] = useState<
+    number | undefined
+  >(undefined);
   const queryClient = useQueryClient();
   const { data: authData, isLoading: loadingAuth } = useAuthStatus();
   const hasGithubPat = !!authData?.hasGithubPat;
+  const isProfileOwner =
+    !!authData?.login &&
+    !!githubUsername &&
+    authData.login.toLowerCase() === githubUsername.toLowerCase();
 
   // Client cache settings state
   const [quotaInput, setQuotaInput] = useState(100);
@@ -189,6 +213,94 @@ function UserDashboardContent() {
       isInitialLoad.current = false;
     }
   }, [userQuery.data]);
+
+  // Hydrate linked identities from persisted verified metadata or .ossintel.json
+  useEffect(() => {
+    const meta = userQuery.data?.identityMeta?.identities;
+    const configIdentities = (
+      userQuery.data?.config as
+        | {
+            identities?: { npm?: string; stackoverflow?: string };
+          }
+        | undefined
+    )?.identities;
+    const persistedNpm =
+      configIdentities?.npm || (meta?.npm?.verified ? meta.npm.handle : "");
+    const persistedSO =
+      configIdentities?.stackoverflow ||
+      (meta?.stackoverflow?.verified ? meta.stackoverflow.handle : "");
+
+    if (persistedNpm && !linkedNpm) {
+      setLinkedNpm(persistedNpm);
+    }
+    if (persistedSO && !linkedSO) {
+      setLinkedSO(persistedSO);
+    }
+  }, [userQuery.data, linkedNpm, linkedSO]);
+
+  const handleSyncVerifiedBadge = useCallback(
+    async (proofPackageName?: string) => {
+      if (!githubUsername) return;
+      if (!isProfileOwner) {
+        setBadgeSyncStatus("unauthorized");
+        return;
+      }
+
+      setBadgeSyncStatus("syncing");
+      try {
+        const res = await fetch(
+          `/api/badges/user/${encodeURIComponent(githubUsername)}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            credentials: "same-origin",
+            body: JSON.stringify({
+              npm: linkedNpm || undefined,
+              so: linkedSO || undefined,
+              orgLogins: selectedOrgs,
+              proofPackageName,
+            }),
+          },
+        );
+        const data = await res.json();
+        if (res.status === 401 || res.status === 403) {
+          setBadgeSyncStatus("unauthorized");
+          return;
+        }
+        if (res.status === 422 || data.synced === false) {
+          setBadgeVerification(data.verification);
+          setBadgeSyncStatus("unverified");
+          return;
+        }
+        if (!res.ok) {
+          setBadgeSyncStatus("error");
+          return;
+        }
+        setBadgeVerification(data.verification);
+        setBadgeSyncStatus("synced");
+        setBadgePreviewCacheKey(Date.now());
+      } catch {
+        setBadgeSyncStatus("error");
+      }
+    },
+    [githubUsername, isProfileOwner, linkedNpm, linkedSO, selectedOrgs],
+  );
+
+  // Trigger verified badge sync when opening the modal if linked identities exist
+  useEffect(() => {
+    if (
+      isBadgeModalOpen &&
+      (linkedNpm || linkedSO || selectedOrgs.length > 0)
+    ) {
+      void handleSyncVerifiedBadge();
+    }
+  }, [
+    isBadgeModalOpen,
+    linkedNpm,
+    linkedSO,
+    selectedOrgs.length,
+    handleSyncVerifiedBadge,
+  ]);
 
   // Redirect between /user/ and /org/ based on loaded profile type
   useEffect(() => {
@@ -817,6 +929,8 @@ function UserDashboardContent() {
               message={errorCombined.message}
               onRetry={handleRefresh}
               onDismiss={() => setDismissedError(true)}
+              isAppInstalled={userQuery.data?.isAppInstalled}
+              uninstalledOrgs={userQuery.data?.uninstalledOrgs}
             />
           )}
 
@@ -864,16 +978,20 @@ function UserDashboardContent() {
                 onDismiss={() => setDismissedSO(true)}
               />
             )}
-
-          {/* Shields.io Badge Modal */}
-          <BadgeModal
-            isOpen={isBadgeModalOpen}
-            onClose={() => setIsBadgeModalOpen(false)}
-            type="user"
-            target={username}
-            currentScore={clientIntel?.scores?.overall}
-          />
         </div>
+
+        {/* Shields.io Badge Modal */}
+        <BadgeModal
+          isOpen={isBadgeModalOpen}
+          onClose={() => setIsBadgeModalOpen(false)}
+          type="user"
+          target={username}
+          currentScore={clientIntel?.scores?.overall}
+          previewCacheKey={badgePreviewCacheKey}
+          syncStatus={badgeSyncStatus}
+          verification={badgeVerification}
+          onVerifyAndSync={handleSyncVerifiedBadge}
+        />
       </main>
     </div>
   );

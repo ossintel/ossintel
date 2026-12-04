@@ -5,7 +5,7 @@ import type {
   NormalizedRepository,
 } from "@ossintel/github-normalizer";
 import type { PackageManifest } from "@ossintel/input-parser";
-import type { NormalizedNpmPackage } from "@ossintel/npm";
+import { fetchNpmUser, type NormalizedNpmPackage } from "@ossintel/npm";
 import type {
   IdentityScores,
   PackageVelocity,
@@ -15,7 +15,13 @@ import {
   calculateIdentityScore,
   calculateRepositoryScore,
 } from "@ossintel/scoring";
+import { fetchStackOverflowUser } from "@ossintel/stackoverflow";
 import { Octokit } from "octokit";
+import { getInstallationToken } from "./github-app";
+import {
+  fetchUserIdentityMeta,
+  type UserIdentityMeta,
+} from "./identity-verification";
 import {
   getCachedDeveloperData,
   getCachedRepositoryData,
@@ -84,6 +90,8 @@ export const parseBadgeQueryParams = (requestUrl: string) => {
     label: url.searchParams.get("label") || undefined,
     logo: url.searchParams.get("logo") || undefined,
     metric: url.searchParams.get("metric") || "overall",
+    npm: url.searchParams.get("npm") || undefined,
+    so: url.searchParams.get("so") || undefined,
   };
 };
 
@@ -115,6 +123,8 @@ export interface RepoBadgeOptions extends BadgeOptions {
 
 export interface UserBadgeOptions extends BadgeOptions {
   metric?: UserMetric;
+  npm?: string;
+  so?: string;
 }
 
 /**
@@ -316,6 +326,20 @@ export const calculateRepoScoreFromRaw = (raw: {
   });
 };
 
+const resolveBadgeReadToken = async (
+  login?: string,
+): Promise<string | undefined> => {
+  if (login) {
+    const appToken = await getInstallationToken(login);
+    if (appToken) return appToken;
+  }
+  return (
+    process.env.GITHUB_BADGES_SYNC_TOKEN ||
+    process.env.GITHUB_TOKEN ||
+    process.env.GITHUB_PAT
+  );
+};
+
 /**
  * Retrieves repository metrics from cache/API and formats as a Shields.io badge.
  */
@@ -324,10 +348,7 @@ export const getRepoBadge = async (
   repo: string,
   options: RepoBadgeOptions = {},
 ): Promise<ShieldsBadgeData> => {
-  const token =
-    process.env.GITHUB_BADGES_SYNC_TOKEN ||
-    process.env.GITHUB_TOKEN ||
-    process.env.GITHUB_PAT;
+  const token = await resolveBadgeReadToken(owner);
   const raw = await getCachedRepositoryData(owner, repo, { token });
   const scores = calculateRepoScoreFromRaw(raw);
   return formatRepoBadge(scores, options);
@@ -340,16 +361,54 @@ export const getUserBadge = async (
   username: string,
   options: UserBadgeOptions = {},
 ): Promise<ShieldsBadgeData> => {
-  const token =
-    process.env.GITHUB_BADGES_SYNC_TOKEN ||
-    process.env.GITHUB_TOKEN ||
-    process.env.GITHUB_PAT;
+  const token = await resolveBadgeReadToken(username);
   const raw = await getCachedDeveloperData(username, 10, { token });
+
+  const meta =
+    !options.npm || !options.so ? await fetchUserIdentityMeta(username) : null;
+
+  const configIdentities = (
+    raw.config as
+      | (typeof raw.config & {
+          identities?: { npm?: string; stackoverflow?: string };
+        })
+      | undefined
+  )?.identities;
+
+  const npmHandle =
+    options.npm ||
+    configIdentities?.npm ||
+    (meta?.identities?.npm?.verified ? meta.identities.npm.handle : undefined);
+  const soId =
+    options.so ||
+    configIdentities?.stackoverflow ||
+    (meta?.identities?.stackoverflow?.verified
+      ? meta.identities.stackoverflow.handle
+      : undefined);
+
+  const [npmUser, stackoverflowUser] = await Promise.all([
+    npmHandle
+      ? fetchNpmUser(npmHandle).catch((err) => {
+          console.error(`[Badges] Failed to fetch npm user ${npmHandle}:`, err);
+          return null;
+        })
+      : Promise.resolve(null),
+    soId
+      ? fetchStackOverflowUser(soId, {
+          apiKey: process.env.STACKEXCHANGE_API_KEY,
+        }).catch((err) => {
+          console.error(`[Badges] Failed to fetch SO user ${soId}:`, err);
+          return null;
+        })
+      : Promise.resolve(null),
+  ]);
 
   const scores = calculateIdentityScore({
     repositories: raw.repositories,
     externalContributions: raw.externalContributions,
     organizations: raw.metadata.organizations,
+    npmUser,
+    stackoverflowUser,
   });
 
   return formatUserBadge(scores, options);
@@ -561,4 +620,19 @@ export const syncUserBadgeBackground = async (
   ]);
 
   return jsonOk && darkOk && lightOk;
+};
+
+/**
+ * Persists verified identity metadata (npm, Stack Overflow, proofs) to `ossintel/badges`.
+ */
+export const syncUserIdentityMeta = async (
+  username: string,
+  meta: UserIdentityMeta,
+): Promise<boolean> => {
+  const cleanUser = username.toLowerCase();
+  return await syncFileToGithubAppRepo({
+    filePath: `meta/user/${cleanUser}.json`,
+    content: `${JSON.stringify(meta, null, 2)}\n`,
+    commitMessage: `chore(meta): update verified identities for ${cleanUser} [skip ci]`,
+  });
 };

@@ -9,6 +9,7 @@ import type { NormalizedOssintelConfig } from "@ossintel/input-parser";
 import { useQuery } from "@tanstack/react-query";
 import { useRef } from "react";
 import { fetchWithCache } from "@/lib/api-client";
+import type { UserIdentityMeta } from "@/lib/identity-verification";
 
 export interface UserResponse {
   type: "user" | "org";
@@ -25,6 +26,7 @@ export interface UserResponse {
   isAppInstalled?: boolean;
   uninstalledOrgs?: string[];
   config?: NormalizedOssintelConfig;
+  identityMeta?: UserIdentityMeta | null;
 }
 
 export const useGithubUser = (username: string, limit = 10) => {

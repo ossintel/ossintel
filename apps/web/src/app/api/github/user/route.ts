@@ -1,10 +1,13 @@
 import { fetchPinnedRepositories } from "@ossintel/github-normalizer";
+import { fetchNpmUser } from "@ossintel/npm";
 import { calculateIdentityScore } from "@ossintel/scoring";
+import { fetchStackOverflowUser } from "@ossintel/stackoverflow";
 import { NextResponse } from "next/server";
 import { handleGithubRouteError } from "@/lib/api-helpers";
 import { syncUserBadgeBackground } from "@/lib/badges";
 import { resolveInstallationAndUserToken } from "@/lib/cookie-token";
 import { getInstallationMap } from "@/lib/github-app";
+import { fetchUserIdentityMeta } from "@/lib/identity-verification";
 import {
   getCachedDeveloperData,
   getCachedOrganizationData,
@@ -76,12 +79,45 @@ export const POST = async (request: Request) => {
       );
     }
 
+    let identityMeta = null;
     if (result.type === "user") {
       try {
+        identityMeta = await fetchUserIdentityMeta(login);
+        const configIdentities = (
+          result.config as
+            | (typeof result.config & {
+                identities?: { npm?: string; stackoverflow?: string };
+              })
+            | undefined
+        )?.identities;
+        const npmHandle =
+          configIdentities?.npm ||
+          (identityMeta?.identities?.npm?.verified
+            ? identityMeta.identities.npm.handle
+            : undefined);
+        const soId =
+          configIdentities?.stackoverflow ||
+          (identityMeta?.identities?.stackoverflow?.verified
+            ? identityMeta.identities.stackoverflow.handle
+            : undefined);
+
+        const [npmUser, stackoverflowUser] = await Promise.all([
+          npmHandle
+            ? fetchNpmUser(npmHandle).catch(() => null)
+            : Promise.resolve(null),
+          soId
+            ? fetchStackOverflowUser(soId, {
+                apiKey: process.env.STACKEXCHANGE_API_KEY,
+              }).catch(() => null)
+            : Promise.resolve(null),
+        ]);
+
         const scores = calculateIdentityScore({
           repositories: result.repositories,
           externalContributions: result.externalContributions,
           organizations: result.metadata.organizations,
+          npmUser,
+          stackoverflowUser,
         });
         await syncUserBadgeBackground(login, scores);
       } catch (badgeErr) {
@@ -93,6 +129,7 @@ export const POST = async (request: Request) => {
       ...result,
       isAppInstalled,
       uninstalledOrgs,
+      identityMeta,
     });
   } catch (error: unknown) {
     console.error("User API failed", error);

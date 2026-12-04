@@ -3,10 +3,12 @@ import {
   BADGE_CACHE_HEADERS,
   BADGE_CORS_HEADERS,
   BADGE_ERROR_RESPONSE,
+  generateOSSIQBadgeSvg,
   getRepoBadge,
   parseBadgeQueryParams,
   type RepoMetric,
   syncBadgeToGithubAppRepo,
+  syncFileToGithubAppRepo,
 } from "@/lib/badges";
 
 export const dynamic = "force-dynamic";
@@ -37,10 +39,34 @@ export const GET = async (
     // Trigger sync to GitHub App repo if metric is default overall
     if (metric === "overall") {
       try {
+        const cleanOwner = owner.toLowerCase();
+        const cleanRepoLower = cleanRepo.toLowerCase();
         await syncBadgeToGithubAppRepo({
-          filePath: `repo/${owner.toLowerCase()}/${cleanRepo.toLowerCase()}.json`,
+          filePath: `repo/${cleanOwner}/${cleanRepoLower}.json`,
           badgeData,
         });
+        const parsedScore = Number.parseInt(
+          badgeData.message.split("/")[0] || "",
+          10,
+        );
+        if (!Number.isNaN(parsedScore)) {
+          await Promise.all([
+            syncFileToGithubAppRepo({
+              filePath: `repo/${cleanOwner}/${cleanRepoLower}.svg`,
+              content: generateOSSIQBadgeSvg({
+                score: parsedScore,
+                theme: "dark",
+              }),
+            }),
+            syncFileToGithubAppRepo({
+              filePath: `repo/${cleanOwner}/${cleanRepoLower}-light.svg`,
+              content: generateOSSIQBadgeSvg({
+                score: parsedScore,
+                theme: "light",
+              }),
+            }),
+          ]);
+        }
       } catch (err) {
         console.error("[Badges] Repo route badge sync error:", err);
       }
