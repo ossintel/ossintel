@@ -17,6 +17,7 @@ import { TechLandscape } from "@/components/org/tech-landscape";
 import { ErrorAlert } from "@/components/ui/error-alert";
 import { GitHubAppBanner } from "@/components/ui/github-app-banner";
 import { LoadingOverlay } from "@/components/ui/loading-overlay";
+import { useAppStatus } from "@/hooks/use-app-status";
 import { useDeveloperScores } from "@/hooks/use-developer-scores";
 import { useGithubUser } from "@/hooks/use-github-user";
 
@@ -65,7 +66,12 @@ function OrgDashboardContent() {
     }
   }, [userQuery.data, orgname, router]);
 
-  // Handle manual full refresh
+  useAppStatus({
+    login: orgname,
+    enabled: !!orgname && !userQuery.data?.isAppInstalled,
+    prevInstalled: !!userQuery.data?.isAppInstalled,
+    onStatusImproved: () => userQuery.refresh(),
+  });
   const handleRefresh = async () => {
     setDismissedError(false);
     if (orgname) {

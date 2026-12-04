@@ -39,14 +39,15 @@ import { ErrorAlert } from "@/components/ui/error-alert";
 import { GitHubAppBanner } from "@/components/ui/github-app-banner";
 import { LoadingOverlay } from "@/components/ui/loading-overlay";
 import { SuggestionToast } from "@/components/ui/suggestion-toast";
+import { useAppStatus } from "@/hooks/use-app-status";
 import { useAuthStatus } from "@/hooks/use-auth-status";
 import { useDeveloperScores } from "@/hooks/use-developer-scores";
 import { useGithubOrgs } from "@/hooks/use-github-orgs";
 import { useGithubUser } from "@/hooks/use-github-user";
 import { useNpmUser } from "@/hooks/use-npm-user";
 import { useStackOverflowUser } from "@/hooks/use-stackoverflow-user";
+import { useSyncUserBadge } from "@/hooks/use-sync-user-badge";
 import { clearCache, getCacheSettings, saveCacheSettings } from "@/lib/cache";
-import type { BacklinkVerificationResult } from "@/lib/identity-verification";
 
 const STEPS = [
   "Establishing connection to GitHub APIs...",
@@ -151,15 +152,8 @@ function UserDashboardContent() {
   // API Key configurations state
   const [showTokensConfig, setShowTokensConfig] = useState(false);
   const [isBadgeModalOpen, setIsBadgeModalOpen] = useState(false);
-  const [badgeSyncStatus, setBadgeSyncStatus] =
-    useState<BadgeSyncStatus>("idle");
-  const [badgeVerification, setBadgeVerification] = useState<{
-    npm?: BacklinkVerificationResult;
-    stackoverflow?: BacklinkVerificationResult;
-  }>();
-  const [badgePreviewCacheKey, setBadgePreviewCacheKey] = useState<
-    number | undefined
-  >(undefined);
+  const badgeSyncMutation = useSyncUserBadge();
+  const [unauthorizedSync, setUnauthorizedSync] = useState(false);
   const queryClient = useQueryClient();
   const { data: authData, isLoading: loadingAuth } = useAuthStatus();
   const hasGithubPat = !!authData?.hasGithubPat;
@@ -167,6 +161,16 @@ function UserDashboardContent() {
     !!authData?.login &&
     !!githubUsername &&
     authData.login.toLowerCase() === githubUsername.toLowerCase();
+
+  const badgeSyncStatus: BadgeSyncStatus = unauthorizedSync
+    ? "unauthorized"
+    : badgeSyncMutation.isPending
+      ? "syncing"
+      : badgeSyncMutation.isError
+        ? "error"
+        : (badgeSyncMutation.data?.status ?? "idle");
+  const badgeVerification = badgeSyncMutation.data?.verification;
+  const badgePreviewCacheKey = badgeSyncMutation.data?.cacheKey;
 
   // Client cache settings state
   const [quotaInput, setQuotaInput] = useState(100);
@@ -239,68 +243,30 @@ function UserDashboardContent() {
   }, [userQuery.data, linkedNpm, linkedSO]);
 
   const handleSyncVerifiedBadge = useCallback(
-    async (proofPackageName?: string) => {
+    (proofPackageName?: string) => {
       if (!githubUsername) return;
       if (!isProfileOwner) {
-        setBadgeSyncStatus("unauthorized");
+        setUnauthorizedSync(true);
         return;
       }
-
-      setBadgeSyncStatus("syncing");
-      try {
-        const res = await fetch(
-          `/api/badges/user/${encodeURIComponent(githubUsername)}`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            credentials: "same-origin",
-            body: JSON.stringify({
-              npm: linkedNpm || undefined,
-              so: linkedSO || undefined,
-              orgLogins: selectedOrgs,
-              proofPackageName,
-            }),
-          },
-        );
-        const data = await res.json();
-        if (res.status === 401 || res.status === 403) {
-          setBadgeSyncStatus("unauthorized");
-          return;
-        }
-        if (res.status === 422 || data.synced === false) {
-          setBadgeVerification(data.verification);
-          setBadgeSyncStatus("unverified");
-          return;
-        }
-        if (!res.ok) {
-          setBadgeSyncStatus("error");
-          return;
-        }
-        setBadgeVerification(data.verification);
-        setBadgeSyncStatus("synced");
-        setBadgePreviewCacheKey(Date.now());
-      } catch {
-        setBadgeSyncStatus("error");
-      }
+      setUnauthorizedSync(false);
+      badgeSyncMutation.mutate({
+        username: githubUsername,
+        npm: linkedNpm || undefined,
+        so: linkedSO || undefined,
+        orgLogins: selectedOrgs,
+        proofPackageName,
+      });
     },
-    [githubUsername, isProfileOwner, linkedNpm, linkedSO, selectedOrgs],
+    [
+      githubUsername,
+      isProfileOwner,
+      linkedNpm,
+      linkedSO,
+      selectedOrgs,
+      badgeSyncMutation,
+    ],
   );
-
-  // Trigger verified badge sync when opening the modal if linked identities exist
-  useEffect(() => {
-    if (
-      isBadgeModalOpen &&
-      (linkedNpm || linkedSO || selectedOrgs.length > 0)
-    ) {
-      void handleSyncVerifiedBadge();
-    }
-  }, [
-    isBadgeModalOpen,
-    linkedNpm,
-    linkedSO,
-    selectedOrgs.length,
-    handleSyncVerifiedBadge,
-  ]);
 
   // Redirect between /user/ and /org/ based on loaded profile type
   useEffect(() => {
@@ -349,7 +315,7 @@ function UserDashboardContent() {
   }, [entryPlatform, soQuery.data, githubUsername]);
 
   // Handle manual full refresh
-  const handleRefresh = async () => {
+  const handleRefresh = useCallback(async () => {
     setDismissedNpm(false);
     setDismissedSO(false);
     setDismissedError(false);
@@ -363,7 +329,37 @@ function UserDashboardContent() {
     if (linkedSO) {
       await soQuery.refresh();
     }
-  };
+  }, [
+    githubUsername,
+    linkedNpm,
+    linkedSO,
+    userQuery,
+    orgsQuery,
+    npmQuery,
+    soQuery,
+  ]);
+
+  // Re-check GitHub App installation status via React Query on window focus
+  const profileOrgLogins = useMemo(
+    () =>
+      (userQuery.data?.metadata?.organizations || []).map(
+        (o: { login: string }) => o.login,
+      ),
+    [userQuery.data?.metadata?.organizations],
+  );
+
+  useAppStatus({
+    login: githubUsername,
+    orgs: profileOrgLogins,
+    enabled:
+      !!githubUsername &&
+      (!userQuery.data?.isAppInstalled ||
+        (userQuery.data?.uninstalledOrgs?.length ?? 0) > 0 ||
+        !!errorCombined),
+    prevInstalled: !!userQuery.data?.isAppInstalled,
+    prevUninstalledCount: userQuery.data?.uninstalledOrgs?.length ?? 0,
+    onStatusImproved: handleRefresh,
+  });
 
   // Extract social links (LinkedIn and Stack Overflow) from user metadata if available
   const linkedinUrl = useMemo(() => {
@@ -517,7 +513,7 @@ function UserDashboardContent() {
           !isLoadingCombined && (
             <div className="space-y-8 animate-fade-in">
               {(!userQuery.data.isAppInstalled ||
-                userQuery.data.uninstalledOrgs?.length) && (
+                !!userQuery.data.uninstalledOrgs?.length) && (
                 <GitHubAppBanner
                   profileLogin={userQuery.data.metadata.login}
                   type="user"
@@ -541,7 +537,12 @@ function UserDashboardContent() {
                 <div className="flex gap-2">
                   <button
                     type="button"
-                    onClick={() => setIsBadgeModalOpen(true)}
+                    onClick={() => {
+                      setIsBadgeModalOpen(true);
+                      if (linkedNpm || linkedSO || selectedOrgs.length > 0) {
+                        handleSyncVerifiedBadge();
+                      }
+                    }}
                     className="flex items-center gap-1.5 px-4 py-2 bg-primary/10 hover:bg-primary/20 border border-primary/30 text-primary text-xs font-bold rounded-xl transition-all shadow-sm"
                   >
                     <ShieldCheck className="h-3.5 w-3.5" /> Badges
